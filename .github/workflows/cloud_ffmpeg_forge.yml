@@ -1,0 +1,52 @@
+name: 🎬 Cloud FFmpeg Media Transcode & Climax Forge
+
+on:
+  workflow_dispatch:
+    inputs:
+      media_url:
+        description: 'Target Video URL to Download & Process'
+        required: true
+        default: ''
+      clip_start:
+        description: 'Clip Start Timestamp (e.g. 00:10:00)'
+        required: false
+        default: '00:00:00'
+      clip_duration:
+        description: 'Clip Duration in Minutes (e.g. 20)'
+        required: false
+        default: '20'
+
+jobs:
+  cloud_media_transcode:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Maximize Disk Space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+          sudo apt-get clean
+          df -h
+
+      - name: Install FFmpeg & Media Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg aria2 python3-pip
+          pip3 install --break-system-packages yt-dlp
+
+      - name: Gigabit Download & Climax Extraction
+        if: ${{ github.event.inputs.media_url != '' }}
+        run: |
+          mkdir -p output
+          echo "Starting cloud media fetch with yt-dlp on Azure gigabit pipe..."
+          yt-dlp -f "bestvideo[height<=1080]+bestaudio/best[height<=1080]" -o "raw_input.%(ext)s" "${{ github.event.inputs.media_url }}" || exit 0
+          
+          INPUT_FILE=$(ls raw_input.* | head -n 1)
+          if [ -f "$INPUT_FILE" ]; then
+            echo "Cutting ${{ github.event.inputs.clip_duration }} minute highlight from ${{ github.event.inputs.clip_start }}..."
+            ffmpeg -ss ${{ github.event.inputs.clip_start }} -i "$INPUT_FILE" -t $((${{ github.event.inputs.clip_duration }} * 60)) -c:v libx264 -crf 22 -preset fast -c:a aac -b:a 192k output/climax_highlight.mp4
+          fi
+
+      - name: Upload Highlight Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloud-processed-media
+          path: output/
